@@ -4,6 +4,8 @@ import numpy as np
 from scipy import signal
 
 HR_BAND = (0.7, 3.0)     # 42-180 bpm
+STILL_LIMIT = 1.0      # score: motion at/above this (face-widths of robust spread) -> 0 points
+MOVING_FLAG = 0.15    # on-screen 'moving' flag for the pulse quality
 BR_BAND = (0.08, 0.6)    # 4.8-36 breaths/min
 
 
@@ -129,7 +131,7 @@ def quality(hr, motion, light):
             issues.append("dim light")
         elif light > 225:
             issues.append("glare")
-    if motion is not None and motion > 0.08:
+    if motion is not None and motion > MOVING_FLAG:
         issues.append("moving")
     snr = hr["snr_db"] if hr else -99
     if hr is None:
@@ -147,7 +149,7 @@ def qi_score(m):
       relax  (35): resting-heart-rate drop baseline->guided, 8 bpm drop = full marks
       breath (35): guided breathing closeness to 6 breaths/min, |br-6| >= 10 -> 0
       voice  (15): voice steadiness 0..1 from the audio module
-      still  (15): 1 - motion/0.08 (body stillness during the session)
+      still  (15): 1 - motion/STILL_LIMIT, STILL_LIMIT = 1.0 (body stillness during the session)
     """
     comps = {}
     hb, hg = m.get("hr_baseline"), m.get("hr_guided")
@@ -161,7 +163,7 @@ def qi_score(m):
         comps["voice"] = (15, min(max(float(v), 0.0), 1.0))
     mo = m.get("motion")
     if mo is not None:
-        comps["still"] = (15, min(max(1.0 - mo / 0.08, 0.0), 1.0))
+        comps["still"] = (15, min(max(1.0 - mo / STILL_LIMIT, 0.0), 1.0))
     if not comps:
         return None, {}
     wsum = sum(w for w, _ in comps.values())

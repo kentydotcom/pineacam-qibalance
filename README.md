@@ -11,10 +11,11 @@ Built at the OpenBMB / ModelBest PineaCam (松果CAM) hackathon, 13 Dec 2026.
 A standalone MaixPy touchscreen app (no Harness / MiniCPM-o needed):
 1. **Start** → 20 s **baseline** ("sit still, breathe normally").
 2. 40 s **guided slow breathing** with an expanding/contracting circle at 6 breaths/min (4 s in, 6 s out).
+   Then a 5 s **voice step**: "say a long 'ahhh'" (its mic metrics feed the voice score).
 3. Live camera preview with face box, rPPG skin ROIs, live **heart rate (bpm)**, **breathing rate (/min)** and a
-   **signal-quality flag** (GOOD / FAIR / POOR with reasons: moving, dim light, glare).
+   **signal-quality flag** (GOOD / FAIR / POOR with reasons: moving, dim light, glare) plus a yellow on-screen tip when POOR (move closer / face the light / hold still).
 4. **Results**: baseline → guided heart rate, breathing rate, HRV proxy (RMSSD), mic voice/breath metrics,
-   a transparent **Qi Balance score 0–100**, a gentle TCM-style complexion observation (望诊) of a face snapshot,
+   a transparent **Qi Balance score 0–100**, a gentle TCM-style complexion observation (望诊) of a face crop taken from the session video,
    and a TCM-language narration that is also spoken aloud.
 
 ## Models used
@@ -30,7 +31,7 @@ A standalone MaixPy touchscreen app (no Harness / MiniCPM-o needed):
 Signal processing (numpy + scipy on the board): POS remote-PPG (Wang et al. 2017) on forehead + cheek ROIs,
 detrend, Butterworth band-pass 0.7–3 Hz, zero-padded FFT peak → bpm; spectral SNR; RMSSD from pulse peaks
 (HRV *proxy*); breathing: shoulder (or face-box) vertical motion, band-pass 0.08–0.6 Hz, FFT peak → breaths/min.
-Microphone metrics (board/audio_qi.py): voice level, pitch mean/CV (steadiness), breathiness (HNR + spectral
+Microphone metrics (board/audio_qi.py; breath sounds during the session, plus a 5 s 'ahhh' at the end): voice level, pitch mean/CV (steadiness), breathiness (HNR + spectral
 flatness), breathing rhythm from breath sounds.
 
 ## Hardware
@@ -43,8 +44,8 @@ Each component is 0..1; missing components are dropped and the remaining weights
 |---|---|---|
 | relax | 35 | `clip((HR_baseline − HR_guided) / 8 bpm, 0, 1)` — only used when pulse signal quality is not POOR |
 | breath | 35 | `clip(1 − |BR_guided − 6| / 10, 0, 1)` |
-| voice | 15 | `clip(1 − pitch_CV / 0.25, 0, 1)` (needs voiced sound; otherwise dropped) |
-| still | 15 | `clip(1 − motion / 0.08, 0, 1)`, motion = robust (MAD) spread of face centre / face width |
+| voice | 15 | held-"ahhh" pitch steadiness: `clip(1 - pitch_CV / 0.10, 0, 1)`; dropped if the 5 s sample has no usable voice |
+| still | 15 | `clip(1 - motion / 1.0, 0, 1)`, motion = robust (MAD) spread of the face centre over the session, in face-widths. A normally seated person is well under 0.2 (at least 0.8 of the points). The on-screen 'moving' signal flag uses a stricter 0.15. |
 
 `Qi Balance = round(100 × Σ w·c / Σ w)`. Code: `board/rppg.py: qi_score()`.
 

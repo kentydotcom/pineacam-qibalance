@@ -24,6 +24,7 @@ DISCLAIMER = "Wellness biofeedback only - not a measurement of qi, not a diagnos
 FACE_MODEL = "/root/models/yolov8n_face.mud"
 POSE_MODEL = "/root/models/yolo11n_pose.mud"
 SESS_DIR = "/root/qibalance/sessions"
+CROP_PATH = SESS_DIR + "/face_crop.jpg"
 
 ap = argparse.ArgumentParser()
 ap.add_argument("--auto", action="store_true", help="start a session immediately (no touch needed)")
@@ -135,7 +136,7 @@ def wrap(text, max_chars):
 
 
 class Session:
-    IDLE, BASE, GUIDED, ANALYZE, RESULTS = range(5)
+    IDLE, BASE, GUIDED, VOICE, ANALYZE, RESULTS = range(6)
 
     def __init__(self):
         self.state = self.IDLE
@@ -144,59 +145,67 @@ class Session:
         self.narration = ""
         self.observation = ""
         self.status = ""
-        self.audio_handle = None
+        self.audio_handle = None      # breath-sound capture (baseline + guided)
+        self.voice_handle = None      # 5 s 'ahhh' capture
+        self.voice_t0 = None
+        self.rec_t0 = None
         self.snapshot = None
         self.spoke = False
 
 
 AUDIO_OUT = "/tmp/qibalance_audio.json"
+VOICE_OUT = "/tmp/qibalance_voice.json"
+VOICE_SECONDS = 5
 
 
-def audio_start(dur):
+def audio_start(dur, mode="breath", out=AUDIO_OUT):
     """Mic capture runs in a separate process (audio_proc.py) so it can't stall the camera loop."""
     if audio_qi is None:
         return None
     import subprocess
     try:
-        if os.path.exists(AUDIO_OUT):
-            os.remove(AUDIO_OUT)
-        return subprocess.Popen([sys.executable, os.path.join(HERE, "audio_proc.py"), str(dur), AUDIO_OUT],
-                                stdout=subprocess.DEVNULL, stderr=open("/tmp/qibalance_audio.log", "w"))
+        for f in (out, out + ".rec"):
+            if os.path.exists(f):
+                os.remove(f)
+        return subprocess.Popen([sys.executable, os.path.join(HERE, "audio_proc.py"), str(dur), out, mode],
+                                stdout=subprocess.DEVNULL, stderr=open("/tmp/qibalance_audio.log", "a"))
     except Exception as e:
         log("audio start failed:", repr(e)[:120])
         return None
 
 
-def audio_result(h):
+def audio_result(h, out=AUDIO_OUT, wait=25):
     if h is None:
         return None
     try:
-        h.wait(timeout=25)
+        h.wait(timeout=wait)
     except Exception:
         h.kill()
         return {"quality": "timeout", "done": True}
     try:
-        return json.load(open(AUDIO_OUT))
+        return json.load(open(out))
     except Exception as e:
         log("audio result failed:", repr(e)[:120])
         return None
 
 
 def voice_steadiness(a):
-    """0..1 from pitch coefficient of variation (audio_qi): cv 0 -> 1.0, cv >= 0.25 -> 0. None if no voice."""
-    if not a or a.get("quality") not in ("ok", "weak_breath"):
+    """0..1 from pitch coefficient of variation of the held 'ahhh' (audio_qi): cv 0 -> 1.0, cv >= 0.10 -> 0.
+    None if no usable voice (then the voice term is dropped from the score)."""
+    if not a or a.get("quality") not in ("ok",):
         return None
     cv = a.get("pitch_cv")
     if not isinstance(cv, (int, float)):
         return None
-    return round(max(0.0, 1.0 - float(cv) / 0.25), 2)
+    return round(max(0.0, 1.0 - float(cv) / 0.10), 2)
 
 
 def analyze(sess, sampler, t_base0, t_base1, t_g1):
     base = sampler.metrics(t_base0, t_base1)
     guided = sampler.metrics(t_base1, t_g1)
     whole = sampler.metrics(t_base0, t_g1)
-    a = audio_result(sess.audio_handle)
+    ab = audio_result(sess.audio_handle)                      # breath sounds
+    a = audio_result(sess.voice_handle, VOICE_OUT, 12)         # 'ahhh'
     m = {
         "hr_baseline": base["hr"]["bpm"] if base["hr"] else None,
         "hr_guided": guided["hr"]["bpm"] if guided["hr"] else None,
@@ -211,6 +220,7 @@ def analyze(sess, sampler, t_base0, t_base1, t_g1):
         "pulse_snr_db": [base["hr"]["snr_db"] if base["hr"] else None, guided["hr"]["snr_db"] if guided["hr"] else None],
         "sample_fps": whole["fps"],
         "voice": a,
+        "breath_audio": ab,
         "voice_steadiness": voice_steadiness(a),
     }
     # Low-confidence pulse: keep the numbers but don't let them drive the score
@@ -223,17 +233,16 @@ def analyze(sess, sampler, t_base0, t_base1, t_g1):
     m["qi_balance_score"], m["score_components"] = score, comps
     m["br_baseline_bpm"], m["br_guided_bpm"] = m["br_baseline"], m["br_guided"]   # aliases for narrate.py
     if a:
-        m["mic_breath_rate_bpm"] = a.get("breath_rate_bpm")
+        pass
+    if ab:
+        m["mic_breath_rate_bpm"] = ab.get("breath_rate_bpm")
     return m
 
 
 def cloud_worker(sess):
     m = sess.result
     if sess.snapshot is None:
-        try:
-            sess.snapshot = open(SESS_DIR + "/last_frame.jpg", "rb").read()
-        except OSError:
-            pass
+        m["observation_note"] = "no face crop captured this session"
     if not args.no_cloud and sess.snapshot is not None:
         sess.status = "MiniCPM-V observing complexion..."
         try:
@@ -324,6 +333,7 @@ def main():
     frame_i, t_fps, fps = 0, _t.time(), 0.0
     t_base0 = t_base1 = t_g1 = 0
     last_frame_t = 0
+    last_crop_t = 0
     os.makedirs(SESS_DIR, exist_ok=True)
     if args.auto or headless:
         sess.state = Session.BASE
@@ -362,11 +372,17 @@ def main():
                         sampler.cx.append(o.x + o.w / 2.0); sampler.cy.append(o.y + o.h / 2.0); sampler.fw.append(o.w)
                 except Exception as e:
                     log("roi error", e)
-            if sess.state == Session.GUIDED and sess.snapshot is None and now - t_base1 > 15:
-                try:
-                    sess.snapshot = img.to_format(image.Format.FMT_JPEG).to_bytes()
+            if (collecting or sess.state == Session.VOICE) and now - last_crop_t > 2.0 and w > 90:
+                last_crop_t = now
+                try:   # real session frame, face crop with a margin (keeps the most recent good one)
+                    mx, my = 0.25 * w, 0.30 * h
+                    cx0, cy0 = int(max(0, x - mx)), int(max(0, y - my))
+                    cw, ch = int(min(W - cx0, w + 2 * mx)), int(min(H - cy0, h + 2 * my))
+                    if cw > 40 and ch > 40:
+                        img.crop(cx0, cy0, cw, ch).save(CROP_PATH)
+                        sess.snapshot = open(CROP_PATH, "rb").read()
                 except Exception as e:
-                    log("snapshot failed", e)
+                    log("snapshot failed", repr(e)[:100])
         else:
             box_s = None
 
@@ -392,7 +408,20 @@ def main():
             t_base0, t_base1 = sess.t_start, now
         elif sess.state == Session.GUIDED and now - t_base1 >= args.guided:
             t_g1 = now
-            sess.state = Session.ANALYZE
+            if audio_qi is not None and not args.no_audio and not headless:
+                sess.state, sess.voice_t0 = Session.VOICE, now
+            else:
+                sess.state = Session.ANALYZE
+        elif sess.state == Session.VOICE:
+            # start the 5 s 'ahhh' capture once the breath capture has released the mic
+            if sess.voice_handle is None and (sess.audio_handle is None or sess.audio_handle.poll() is not None
+                                              or now - sess.voice_t0 > 6):
+                sess.voice_handle = audio_start(VOICE_SECONDS, "voice", VOICE_OUT)
+                sess.voice_t0 = now
+                if sess.voice_handle is None:
+                    sess.state = Session.ANALYZE
+            elif sess.voice_handle is not None and (sess.voice_handle.poll() is not None or now - sess.voice_t0 > VOICE_SECONDS + 14):
+                sess.state = Session.ANALYZE
         if now - last_frame_t > 3.0 and box_s is not None:
             last_frame_t = now
             try:
@@ -452,6 +481,20 @@ def main():
                 if sess.state == Session.BASE:
                     left = max(0, args.baseline - el)
                     title = "Baseline: sit still, breathe normally  %2ds" % int(left + 0.99)
+                elif sess.state == Session.VOICE:
+                    recording = sess.voice_handle is not None and os.path.exists(VOICE_OUT + ".rec")
+                    if recording and sess.rec_t0 is None:
+                        sess.rec_t0 = now
+                    if recording:
+                        left = max(0, VOICE_SECONDS - (now - sess.rec_t0))
+                        title = "Voice step: say a long 'ahhh'  %ds" % int(left + 0.99)
+                        img.draw_rect(0, 60, W, 120, C_BG, -1)
+                        img.draw_string(W // 2 - 190, 78, "Say  'ahhhhh'  now", C_GREEN, 3.0)
+                        img.draw_string(W // 2 - 190, 130, "hold one steady note", C_WHITE, 1.6)
+                    else:
+                        title = "Voice step: get ready..."
+                        img.draw_rect(0, 60, W, 120, C_BG, -1)
+                        img.draw_string(W // 2 - 190, 78, "Get ready to say 'ahhh'", C_YELLOW, 2.2)
                 else:
                     ge = now - t_base1
                     left = max(0, args.guided - ge)
@@ -470,7 +513,11 @@ def main():
                 qtxt = "signal: %s %s" % (live["q"], ("(" + ", ".join(live["issues"]) + ")") if live["issues"] else "")
                 img.draw_string(12, H - 32, qtxt, QCOL.get(live["q"], C_WHITE), 1.2)
                 if box_s is None:
-                    img.draw_string(W // 2 - 120, H // 2, "No face - look at the camera", C_YELLOW, 1.6)
+                    img.draw_string(W // 2 - 150, H // 2, "No face - look at the camera", C_YELLOW, 1.6)
+                hint = quality_hint(box_s, live, W)
+                if hint:
+                    img.draw_rect(0, H - 150, W, 38, C_BG, -1)
+                    img.draw_string(12, H - 146, "Tip: " + hint, C_YELLOW, 1.7)
             img.draw_string(12, 40, DISCLAIMER, C_WHITE, 1.0)
         disp.show(img)
 
@@ -495,12 +542,31 @@ def main():
             return
 
 
+def quality_hint(box, live, W):
+    """Short on-screen advice when the pulse signal is poor."""
+    if box is None:
+        return "move closer, face the camera"
+    tips = []
+    if box[2] < 0.22 * W:
+        tips.append("move closer")
+    iss = live.get("issues") or []
+    if "dim light" in iss:
+        tips.append("face the light")
+    if "glare" in iss:
+        tips.append("turn away from glare")
+    if "moving" in iss:
+        tips.append("hold still")
+    if not tips and live.get("q") == "POOR":
+        tips = ["face the light", "hold still"]
+    return " / ".join(tips) if live.get("q") == "POOR" or tips else ""
+
+
 def draw_results(sess, W, H, btn):
     m = sess.result
     img = image.Image(W, H, image.Format.FMT_RGB888, bg=C_BG)
-    img.draw_string(16, 8, "Qi Balance - session results", C_GOLD, 1.8)
+    img.draw_string(16, 10, "Qi Balance - results", C_GOLD, 1.7)
     sc = m.get("qi_balance_score")
-    img.draw_string(W - 190, 6, "Score %s" % ("--" if sc is None else sc), C_GREEN, 2.2)
+    img.draw_string(W - 200, 6, "Score %s" % ("--" if sc is None else sc), C_GREEN, 2.2)
     y = 46
     lowc = "" if m.get("hr_used_in_score") else " (low confidence)"
     rows = [("Heart rate", "%s -> %s bpm%s" % (fmt(m["hr_baseline"]), fmt(m["hr_guided"]), lowc), C_RED),
@@ -508,13 +574,16 @@ def draw_results(sess, W, H, btn):
             ("HRV proxy", "RMSSD %s -> %s ms" % (fmt(m["hrv_rmssd_baseline_ms"]), fmt(m["hrv_rmssd_guided_ms"])), C_WHITE),
             ("Signal", "%s / %s  %s" % (m["signal_quality_baseline"], m["signal_quality_guided"], ",".join(m["quality_issues"])[:40]),
              QCOL.get(m["signal_quality_guided"], C_WHITE))]
-    a = m.get("voice")
-    if a:
-        vs = "mic breath %s/min  pitch cv %s  breathy %s  [%s]" % (a.get("breath_rate_bpm"), a.get("pitch_cv"),
-                                                                   a.get("breathiness"), a.get("quality"))
-        rows.append(("Voice", vs[:60], C_YELLOW))
+    a, ab = m.get("voice"), m.get("breath_audio")
+    if a and a.get("quality") == "ok":
+        vs = "ahhh pitch CV %.3f  breathy %s" % (a.get("pitch_cv") or 0, a.get("breathiness"))
+    elif a:
+        vs = "ahhh not usable: %s" % a.get("quality")
     else:
-        rows.append(("Voice", "not available" + (" (" + AUDIO_ERR[:30] + ")" if AUDIO_ERR else ""), C_YELLOW))
+        vs = "not available" + (" (" + AUDIO_ERR[:30] + ")" if AUDIO_ERR else "")
+    rows.append(("Voice", vs[:60], C_YELLOW))
+    if ab and ab.get("breath_rate_bpm") is not None:
+        rows.append(("Mic breath", "%s /min  (%s)" % (ab.get("breath_rate_bpm"), ab.get("quality")), C_CYAN))
     for k, v, c in rows:
         img.draw_string(16, y, k, c, 1.3)
         img.draw_string(150, y, v, C_WHITE, 1.3)
@@ -525,15 +594,17 @@ def draw_results(sess, W, H, btn):
     body = sess.narration or sess.status or "..."
     if sess.observation:
         body = body + "\nObservation: " + sess.observation
-    for line in wrap(body, 62)[:12]:
+    for line in wrap(body, 62)[:10]:
         img.draw_string(16, y, line, C_WHITE, 1.15)
         y += 19
     if sess.status:
         img.draw_string(16, H - 112, sess.status, C_YELLOW, 1.2)
-    img.draw_string(16, H - 20, DISCLAIMER, C_WHITE, 1.05)
-    img.draw_rect(btn[0] + 40, H - 80, 140, 48, C_GREEN, -1)
-    img.draw_string(btn[0] + 62, H - 68, "AGAIN", C_BG, 1.8)
-    btn[1], btn[3] = H - 80, 48
+    img.draw_rect(0, H - 92, W, 92, C_BG, -1)
+    img.draw_string(16, H - 84, "Wellness biofeedback only.", C_YELLOW, 1.4)
+    img.draw_string(16, H - 56, "Not a measurement of qi. Not a diagnosis.", C_WHITE, 1.3)
+    btn[0], btn[1], btn[2], btn[3] = W - 122, H - 60, 114, 50
+    img.draw_rect(btn[0], btn[1], btn[2], btn[3], C_GREEN, -1)
+    img.draw_string(btn[0] + 10, btn[1] + 14, "AGAIN", C_BG, 1.8)
     return img
 
 
