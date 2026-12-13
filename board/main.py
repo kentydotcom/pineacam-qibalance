@@ -149,12 +149,19 @@ class Session:
         self.spoke = False
 
 
+AUDIO_OUT = "/tmp/qibalance_audio.json"
+
+
 def audio_start(dur):
+    """Mic capture runs in a separate process (audio_proc.py) so it can't stall the camera loop."""
     if audio_qi is None:
         return None
+    import subprocess
     try:
-        ok = audio_qi.start(dur, mode="both")
-        return audio_qi if ok is not False else None
+        if os.path.exists(AUDIO_OUT):
+            os.remove(AUDIO_OUT)
+        return subprocess.Popen([sys.executable, os.path.join(HERE, "audio_proc.py"), str(dur), AUDIO_OUT],
+                                stdout=subprocess.DEVNULL, stderr=open("/tmp/qibalance_audio.log", "w"))
     except Exception as e:
         log("audio start failed:", repr(e)[:120])
         return None
@@ -164,8 +171,12 @@ def audio_result(h):
     if h is None:
         return None
     try:
-        r = h.result(wait=True, timeout=10)
-        return r if isinstance(r, dict) else None
+        h.wait(timeout=25)
+    except Exception:
+        h.kill()
+        return {"quality": "timeout", "done": True}
+    try:
+        return json.load(open(AUDIO_OUT))
     except Exception as e:
         log("audio result failed:", repr(e)[:120])
         return None
@@ -230,7 +241,9 @@ def cloud_worker(sess):
             m["observation_wangzhen"] = sess.observation
             m["complexion_note"] = sess.observation
         except Exception as e:
-            sess.observation = "(observation unavailable: %s)" % repr(e)[:60]
+            sess.observation = "(observation unavailable)"
+            m["observation_error"] = repr(e)[:200]
+            log("observe failed:", repr(e)[:200])
     sess.status = "MiniCPM5 writing TCM-style narration..."
     txt = ""
     if not args.no_cloud:
@@ -330,7 +343,13 @@ def main():
         objs = face.detect(img, conf_th=0.5, iou_th=0.45)
         rois = []
         if objs:
-            o = max(objs, key=lambda b: b.w * b.h)
+            if box_s is not None:   # stick to the tracked person (nearest to last box), not whoever is biggest
+                bx, by = box_s[0] + box_s[2] / 2, box_s[1] + box_s[3] / 2
+                o = min(objs, key=lambda b: (b.x + b.w / 2 - bx) ** 2 + (b.y + b.h / 2 - by) ** 2)
+                if abs(o.x + o.w / 2 - bx) > box_s[2]:   # jumped to someone else: pick the largest instead
+                    o = max(objs, key=lambda b: b.w * b.h)
+            else:
+                o = max(objs, key=lambda b: b.w * b.h)
             b = np.array([o.x, o.y, o.w, o.h], dtype=np.float64)
             box_s = b if box_s is None else 0.6 * box_s + 0.4 * b
             x, y, w, h = box_s

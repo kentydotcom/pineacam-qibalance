@@ -1,6 +1,16 @@
 """Tiny MAP (ModelBest, OpenAI-compatible) client. Key comes from MAP_API_KEY env
 (/root/qibalance/qibalance.env, mode 600). The key is never printed or logged."""
-import base64, json, os, urllib.request, urllib.error
+import base64, json, os, ssl, urllib.request, urllib.error
+
+_CA = "/etc/ssl/certs/ca-certificates.crt"   # explicit CA bundle: default paths fail inside the maix runtime
+
+
+def _ctx():
+    try:
+        return ssl.create_default_context(cafile=_CA if os.path.exists(_CA) else None)
+    except Exception:
+        return ssl.create_default_context()
+
 
 API_BASE = os.environ.get("MAP_API_BASE", "https://api.modelbest.cn").rstrip("/")
 
@@ -30,7 +40,7 @@ def chat(messages, model, max_tokens=400, temperature=0.4, timeout=40):
                                  method="POST", headers={"Content-Type": "application/json",
                                                          "Authorization": "Bearer " + key})
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
             data = json.load(r)
     except urllib.error.HTTPError as e:
         raise RuntimeError("MAP HTTP %s" % e.code)

@@ -7,7 +7,8 @@ Public API
   summarize(metrics: dict, lang="zh"|"en") -> str        MiniCPM5 via MAP, 10 s budget, template fallback
   last_meta() -> dict                                    {"source": "llm:<model>"|"template", "latency_s", "reason"}
   speak(text, lang=None, blocking=True) -> dict          VoxCPM2 -> MeloTTS fallback, plays under audio lock
-  synthesize(text, lang=None) -> (pcm_bytes, rate, engine)   no playback, for tests / caching
+  synthesize(text, lang=None) -> (pcm_bytes, rate, engine)   no playback; disk-cached so fixed prompts survive Wi-Fi drops
+  prewarm(texts) -> int                                  cache fixed prompts while online
 
 The MAP key is read at runtime from $MAP_API_KEY or the env files below. It is never printed or logged.
 """
@@ -17,6 +18,7 @@ import os
 import re
 import struct
 import subprocess
+import ssl
 import threading
 import time
 import urllib.request
@@ -37,6 +39,18 @@ _meta = {"source": None, "latency_s": None, "reason": None}
 
 def last_meta():
     return dict(_meta)
+
+
+_CA = "/etc/ssl/certs/ca-certificates.crt"
+
+
+def _ctx():
+    """Explicit CA bundle: after import maix the default SSL context cannot find the system CAs
+    (CERTIFICATE_VERIFY_FAILED), so never rely on the default paths."""
+    try:
+        return ssl.create_default_context(cafile=_CA if os.path.exists(_CA) else None)
+    except Exception:
+        return ssl.create_default_context()
 
 
 def _api_key():
@@ -224,7 +238,7 @@ def _chat(model, system, user, timeout):
                        "chat_template_kwargs": {"enable_thinking": False}}).encode()
     req = urllib.request.Request(BASE + "/v1/chat/completions", data=body, headers={
         "Content-Type": "application/json", "Authorization": "Bearer " + _api_key()})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
         d = json.loads(r.read().decode("utf-8"))
     return d["choices"][0]["message"]["content"]
 
@@ -296,7 +310,7 @@ def _voxcpm(text, timeout=45):
     req = urllib.request.Request(BASE + "/v1/audio/speech", data=body, headers={
         "Content-Type": "application/json", "Authorization": "Bearer " + key})
     chunks, done = [], False
-    with urllib.request.urlopen(req, timeout=timeout) as r:
+    with urllib.request.urlopen(req, timeout=timeout, context=_ctx()) as r:
         ctype = r.headers.get("Content-Type", "")
         if "event-stream" in ctype:
             for raw in r:
@@ -339,21 +353,70 @@ def _melotts(text):
     return pcm, rate
 
 
-def synthesize(text, lang=None):
-    """-> (pcm_int16_bytes, sample_rate, engine). Tries VoxCPM2 first, MeloTTS second."""
-    text = re.sub(r"\s+", " ", text).strip()
-    errs = []
+CACHE_DIR = "/root/qibalance/cache"
+
+
+def _cache_path(text):
+    import hashlib
+    return os.path.join(CACHE_DIR, "tts_" + hashlib.sha1(text.encode("utf-8")).hexdigest()[:16] + ".bin")
+
+
+def _cache_get(text):
     try:
-        pcm, rate = _voxcpm(text)
-        return pcm, rate, "VoxCPM2"
-    except Exception as e:
-        errs.append("VoxCPM2: %s" % type(e).__name__)
+        b = open(_cache_path(text), "rb").read()
+        return b[4:], struct.unpack("<I", b[:4])[0]
+    except Exception:
+        return None
+
+
+def _cache_put(text, pcm, rate):
+    try:
+        os.makedirs(CACHE_DIR, exist_ok=True)
+        files = sorted((os.path.join(CACHE_DIR, f) for f in os.listdir(CACHE_DIR) if f.startswith("tts_")), key=os.path.getmtime)
+        for f in files[:-60]:                              # keep the newest 60 clips
+            os.remove(f)
+        with open(_cache_path(text), "wb") as fh:
+            fh.write(struct.pack("<I", rate) + pcm)
+    except Exception:
+        pass
+
+
+def synthesize(text, lang=None, use_cache=True):
+    """-> (pcm_int16_bytes, sample_rate, engine). Order: disk cache, VoxCPM2 (one retry), MeloTTS (needs AI-ISP off)."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if use_cache:
+        hit = _cache_get(text)
+        if hit:
+            return hit[0], hit[1], "cache"
+    errs = []
+    for attempt in (1, 2):
+        try:
+            pcm, rate = _voxcpm(text)
+            if use_cache:
+                _cache_put(text, pcm, rate)
+            return pcm, rate, "VoxCPM2"
+        except Exception as e:
+            errs.append("VoxCPM2: %s" % type(e).__name__)
+            if attempt == 1:
+                time.sleep(1.0)
     try:
         pcm, rate = _melotts(text)
         return pcm, rate, "MeloTTS(fallback)"
     except Exception as e:
-        errs.append("MeloTTS: %s: %s" % (type(e).__name__, e))
+        errs.append("MeloTTS: %s: %s" % (type(e).__name__, str(e).strip()[:60]))
     raise RuntimeError("; ".join(errs))
+
+
+def prewarm(texts):
+    """Synthesize fixed prompts now (needs network) so they play offline later. Returns number cached/ready."""
+    ok = 0
+    for t in texts:
+        try:
+            synthesize(t)
+            ok += 1
+        except Exception:
+            pass
+    return ok
 
 
 def _play_pcm(pcm, rate, gain_peak=0.85):
@@ -400,4 +463,10 @@ def speak(text, lang=None, blocking=True):
         info = _play_pcm(pcm, rate)
         return dict(ok=True, engine=eng, rate=rate, synth_s=synth, error=None, **info)
     except Exception as e:
-        return dict(ok=False, engine=None, error="%s: %s" % (type(e).__name__, str(e)[:160]))
+        try:                                             # no voice engine: at least make an audible cue
+            tt = np.arange(int(16000 * 0.25)) / 16000.0
+            tone = (np.sin(2 * np.pi * 660 * tt) * 12000 * np.hanning(len(tt))).astype("<i2").tobytes()
+            _play_pcm(tone + tone, 16000)
+        except Exception:
+            pass
+        return dict(ok=False, engine="chime", error="%s: %s" % (type(e).__name__, str(e)[:200]))

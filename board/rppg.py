@@ -115,7 +115,10 @@ def motion_index(t, cx, cy, fw):
     fw = float(np.median(fw)) or 1.0
     cx = signal.detrend(np.asarray(cx, dtype=np.float64))   # ignore slow drift / posture change
     cy = signal.detrend(np.asarray(cy, dtype=np.float64))
-    return float(np.sqrt(np.var(cx) + np.var(cy)) / fw)
+    # robust spread (MAD*1.4826) so a few detector glitches don't dominate
+    rx = 1.4826 * np.median(np.abs(cx - np.median(cx)))
+    ry = 1.4826 * np.median(np.abs(cy - np.median(cy)))
+    return float(np.hypot(rx, ry) / fw)
 
 
 def quality(hr, motion, light):
