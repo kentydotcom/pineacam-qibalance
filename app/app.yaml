@@ -1,0 +1,12 @@
+id: qibalance
+name: Qi Balance
+name[zh]: 气平衡
+version: 0.1.0
+author: Kent Lau
+icon: icon.png
+desc: TCM-inspired wellness biofeedback (camera pulse, breathing, voice). Not a diagnosis.
+desc[zh]: 中医启发的身心反馈（非诊断）
+files:
+  - app.yaml
+  - main.py
+  - icon.png
