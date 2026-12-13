@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Qi Balance 气平衡 — TCM-inspired wellness biofeedback on PineaCam</title>
+<meta name="description" content="Camera pulse, breathing and voice on a PineaCam (MaixCAM2), told back in TCM language by MiniCPM and VoxCPM2. Wellness only, not medical.">
+<meta property="og:title" content="Qi Balance 气平衡"><meta property="og:image" content="img/hero.png">
+<style>
+:root{--bg:#0e1420;--panel:#171f2e;--line:#27334a;--txt:#e6ecf5;--mut:#93a1b8;--gold:#f0be5a;--cyan:#50c8ff;--green:#3cdc78;--red:#ff5050}
+*{box-sizing:border-box}html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--txt);font:16px/1.6 system-ui,-apple-system,"Segoe UI","Noto Sans CJK SC",sans-serif}
+a{color:var(--cyan)}
+header.hero{background:radial-gradient(900px 400px at 85% 20%,#1d3354 0,transparent 70%),linear-gradient(#0e1420,#101a2b);border-bottom:1px solid var(--line)}
+.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
+nav{display:flex;gap:18px;flex-wrap:wrap;padding:16px 0;font-size:14px}nav a{color:var(--mut);text-decoration:none}nav a:hover{color:var(--txt)}
+.hero .wrap{padding-bottom:56px}
+h1{font-size:clamp(40px,8vw,76px);line-height:1.05;margin:24px 0 4px}h1 small{display:block;font-size:.5em;color:var(--gold);font-weight:600}
+.lead{font-size:clamp(18px,2.4vw,24px);color:#c7d3e6;max-width:760px}
+.cta{display:flex;gap:12px;flex-wrap:wrap;margin-top:24px}
+.btn{display:inline-block;padding:10px 18px;border-radius:10px;background:var(--cyan);color:#06121c;font-weight:700;text-decoration:none}
+.btn.alt{background:transparent;color:var(--txt);border:1px solid var(--line)}
+.warn{margin:22px 0 0;padding:12px 16px;border:1px solid #6b4a1a;background:#2a2012;border-radius:10px;color:#ffd99a;font-size:15px}
+section{padding:46px 0;border-bottom:1px solid var(--line)}
+h2{font-size:30px;margin:0 0 6px}h2+p{color:var(--mut);margin-top:0}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));margin-top:20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+.card h3{margin:0 0 6px;font-size:17px}.card p{margin:0;color:var(--mut);font-size:14.5px}
+.shots{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));margin-top:20px}
+.shots figure{margin:0}.shots img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}
+figcaption{font-size:13px;color:var(--mut);margin-top:6px;text-align:center}
+.flow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:20px}
+.flow .n{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 12px;font-size:14px}
+.flow .n b{color:var(--gold)}.flow .a{color:var(--mut)}
+.cols{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));margin-top:20px}
+.col{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px}
+.col h3{margin:0 0 8px;font-size:15px;color:var(--cyan)}
+.col div{background:#0e1626;border:1px solid var(--line);border-radius:8px;padding:6px 10px;margin:6px 0;font-size:13.5px}
+table{border-collapse:collapse;width:100%;margin-top:16px;font-size:15px}th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left}th{color:var(--gold)}
+code{background:#0b1220;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.92em}
+pre{background:#0b1220;border:1px solid var(--line);border-radius:10px;padding:14px;overflow:auto;font-size:13.5px}
+.bars{margin-top:16px}.bar{display:flex;align-items:center;gap:10px;margin:8px 0}.bar span{width:190px;font-size:14px;color:var(--mut)}.bar i{display:block;height:26px;border-radius:6px;color:#06121c;font:700 13px/26px system-ui;padding-left:8px}
+img.full{width:100%;border-radius:12px;border:1px solid var(--line);margin-top:18px}
+footer{padding:30px 0 60px;color:var(--mut);font-size:14px}
+</style>
+</head>
+<body>
+<header class="hero"><div class="wrap">
+<nav><a href="#how">How it works</a><a href="#screens">Screens</a><a href="#arch">Architecture</a><a href="#score">Score</a><a href="#run">Run it</a><a href="#zh">中文</a></nav>
+<h1>Qi Balance <small>气平衡 · TCM-inspired wellness biofeedback</small></h1>
+<p class="lead">A PineaCam (Sipeed MaixCAM2) app that reads your <b>pulse</b> from the camera, your <b>breathing</b> from body motion and your <b>voice</b> from the mic, then tells it back in the language of Traditional Chinese Medicine — with a transparent 0–100 score.</p>
+<div class="cta"><a class="btn" href="#how">See how it works</a><a class="btn alt" href="https://github.com/kentydotcom/pineacam-qibalance">GitHub repo</a></div>
+<div class="warn"><b>Wellness only.</b> Qi Balance does not measure qi, is not a diagnosis and is not a medical device. TCM wording is a metaphor for ordinary physiological signals.</div>
+</div></header>
+
+<section id="how"><div class="wrap">
+<h2>One minute, four phases</h2><p>Built at the OpenBMB × ModelBest PineaCam hackathon, 13 Dec 2026, Shenzhen.</p>
+<div class="flow">
+<div class="n"><b>START</b></div><span class="a">→</span><div class="n"><b>Baseline</b> 20 s</div><span class="a">→</span><div class="n"><b>Guided breathing</b> 40 s @ 6/min</div><span class="a">→</span><div class="n"><b>“ahhh”</b> 5 s</div><span class="a">→</span><div class="n"><b>Analysis</b></div><span class="a">→</span><div class="n"><b>Results</b></div><span class="a">→</span><div class="n"><b>Spoken narration</b></div>
+</div>
+<div class="grid">
+<div class="card"><h3>🎥 Camera pulse</h3><p>POS remote-PPG on forehead and cheek ROIs → heart rate, an HRV proxy and a GOOD/FAIR/POOR quality flag.</p></div>
+<div class="card"><h3>🌬️ Breathing</h3><p>Shoulder or face motion → breaths/min, guided by an expanding circle at 6 breaths per minute.</p></div>
+<div class="card"><h3>🎤 Voice</h3><p>A 5 s held “ahhh”: pitch steadiness and breathiness, plus breath-sound rhythm.</p></div>
+<div class="card"><h3>👁️ Complexion note</h3><p>MiniCPM-V-4.7-1B writes a gentle, non-diagnostic 望诊-style observation of one face crop.</p></div>
+<div class="card"><h3>🗣️ Narration</h3><p>MiniCPM5 turns the numbers into TCM-style text (EN/中文); VoxCPM2 speaks it.</p></div>
+<div class="card"><h3>🔌 Standalone</h3><p>No MiniCPM-o needed. Works without a network too: measuring and scoring are on-device.</p></div>
+</div></div></section>
+
+<section id="screens"><div class="wrap">
+<h2>Screens</h2><p>Illustrative renders of the on-device UI (synthetic values, no real face or session data).</p>
+<div class="shots">
+<figure><img src="img/screen-start.png" alt="Start screen"><figcaption>Start</figcaption></figure>
+<figure><img src="img/screen-baseline.png" alt="Baseline"><figcaption>Baseline</figcaption></figure>
+<figure><img src="img/screen-breathing.png" alt="Guided breathing circle"><figcaption>Guided breathing</figcaption></figure>
+<figure><img src="img/screen-voice.png" alt="Voice step"><figcaption>“ahhh”</figcaption></figure>
+<figure><img src="img/screen-results.png" alt="Results"><figcaption>Results</figcaption></figure>
+</div>
+<img class="full" src="img/signals.png" alt="Synthetic example of the raw, pulse and breathing traces">
+</div></section>
+
+<section id="arch"><div class="wrap">
+<h2>Architecture</h2><p>Camera, mic and speaker are each exclusive to one process; audio runs in its own process, cloud calls on a worker thread.</p>
+<div class="cols">
+<div class="col"><h3>Board · MaixCAM2 (AX630C NPU)</h3><div>Camera → <b>yolov8n_face</b> → rPPG (pulse, HRV proxy)</div><div>Camera → <b>yolo11n_pose</b> → breathing rate</div><div>Mic → audio process → pitch CV, breathiness</div><div><b>qi_score()</b> → touchscreen UI</div><div>Fallback voice: <b>MeloTTS</b> on-chip</div></div>
+<div class="col"><h3>MAP cloud · api.modelbest.cn</h3><div><b>MiniCPM-V-4.7-1B</b> — complexion note</div><div><b>MiniCPM5-15B-A2.5B</b> (→ MiniCPM5-2B → template) — narration</div><div><b>VoxCPM2</b> — speech → speaker</div></div>
+<div class="col"><h3>Deployment</h3><div>Laptop: <code>scripts/deploy.sh</code> over ssh/scp</div><div>Board: <code>/root/qibalance/run.sh</code> + menu entry</div><div>Key: <code>qibalance.env</code> (mode 600), board only</div><div>Sessions saved on the board, never in git</div></div>
+</div></div></section>
+
+<section id="score"><div class="wrap">
+<h2>A transparent score</h2><p>Each component is 0–1; missing ones are dropped and the rest renormalised. <code>Qi Balance = round(100 × Σ w·c / Σ w)</code></p>
+<table><tr><th>Component</th><th>Weight</th><th>Formula</th></tr>
+<tr><td>relax</td><td>35</td><td><code>clip((HR_baseline − HR_guided) / 8 bpm, 0, 1)</code> (only if pulse quality is not POOR)</td></tr>
+<tr><td>breath</td><td>35</td><td><code>clip(1 − |BR_guided − 6| / 10, 0, 1)</code></td></tr>
+<tr><td>voice</td><td>15</td><td><code>clip(1 − pitch_CV / 0.25, 0, 1)</code></td></tr>
+<tr><td>still</td><td>15</td><td><code>clip(1 − motion / 1.0, 0, 1)</code></td></tr></table>
+<div class="bars"><div class="bar"><span>relax</span><i style="width:35%;background:var(--red)">35</i></div><div class="bar"><span>breath</span><i style="width:35%;background:var(--cyan)">35</i></div><div class="bar"><span>voice</span><i style="width:15%;background:var(--green)">15</i></div><div class="bar"><span>still</span><i style="width:15%;background:var(--gold)">15</i></div></div>
+</div></section>
+
+<section id="run"><div class="wrap">
+<h2>Run it</h2><p>Put your own key on the board only — it never goes into the repo.</p>
+<pre>scripts/deploy.sh
+ssh root@&lt;board&gt; 'umask 077; printf "MAP_API_KEY=&lt;YOUR_MAP_API_KEY&gt;\n" &gt; /root/qibalance/qibalance.env'
+/root/qibalance/run.sh --auto        # or tap “Qi Balance” in the board menu</pre>
+<p><b>Honest limits:</b> camera pulse is ±5–10 bpm at best and worse in dim or flickering light; the HRV value is a rough proxy; breathing needs shoulders in frame. Best results: face centred, 50–80 cm away, lit from the front.</p>
+</div></section>
+
+<section id="zh"><div class="wrap">
+<h2>中文简介</h2>
+<p style="color:var(--txt)"><b>气平衡</b>是松果CAM（Sipeed MaixCAM2）上受中医启发的养生生物反馈应用：用摄像头测脉搏、用人体动作测呼吸、用麦克风测“啊——”长音，再由 MiniCPM 以中医语言讲述，并给出透明的 0–100 分。<b>仅供养生参考，不测量“气”，不是诊断，不是医疗器械。</b></p>
+</div></section>
+
+<footer><div class="wrap">Kent G Lau · OpenBMB × ModelBest PineaCam Hackathon · 13 Dec 2026 · Models: MiniCPM-V-4.7-1B, MiniCPM5-15B-A2.5B, VoxCPM2 (MAP) · Hardware: Sipeed MaixCAM2 · <a href="https://github.com/kentydotcom/pineacam-qibalance">source</a></div></footer>
+</body></html>
