@@ -207,10 +207,13 @@ def analyze_pcm(samples, sr=SR, mode="both"):
             quality = "noisy"; notes.append("voice barely above room noise (SNR %.0f dB)" % (res.get("snr_db") or 0))
     if mode == "breath":
         if quality == "ok":
-            if res["breath_rate_bpm"] is None or (res["envelope_depth_db"] or 0) < 1.5 or res["breath_confidence"] < 12.0:
+            if res["breath_rate_bpm"] is None or (res["envelope_depth_db"] or 0) < 1.5 or res["breath_confidence"] < 13.0:
                 quality = "weak_breath"
                 notes.append("no clear breathing rhythm (depth %s dB, confidence %s dB) - breathe audibly near the mic"
                              % (res["envelope_depth_db"], res["breath_confidence"]))
+        if quality == "ok" and res["breath_rate_bpm"] is not None and (res["breath_rate_bpm"] < 6.6 or res["breath_rate_bpm"] > 29.4):
+            quality = "weak_breath"
+            notes.append("strongest rhythm sits at the edge of the 6-30 /min search band (%s /min) - likely drift, not breathing" % res["breath_rate_bpm"])
         if res.get("voiced_ratio", 0) > 0.3:
             notes.append("speech/humming during breath capture; breathing estimate less reliable")
     res["quality"] = quality
