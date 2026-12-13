@@ -44,7 +44,7 @@ Each component is 0..1; missing components are dropped and the remaining weights
 | relax | 35 | `clip((HR_baseline − HR_guided) / 8 bpm, 0, 1)` — only used when pulse signal quality is not POOR |
 | breath | 35 | `clip(1 − |BR_guided − 6| / 10, 0, 1)` |
 | voice | 15 | `clip(1 − pitch_CV / 0.25, 0, 1)` (needs voiced sound; otherwise dropped) |
-| still | 15 | `clip(1 − motion / 0.06, 0, 1)`, motion = std of face centre / face width |
+| still | 15 | `clip(1 − motion / 0.08, 0, 1)`, motion = robust (MAD) spread of face centre / face width |
 
 `Qi Balance = round(100 × Σ w·c / Σ w)`. Code: `board/rppg.py: qi_score()`.
 
