@@ -31,6 +31,7 @@ ap.add_argument("--auto", action="store_true", help="start a session immediately
 ap.add_argument("--baseline", type=float, default=20)
 ap.add_argument("--guided", type=float, default=40)
 ap.add_argument("--selftest", type=float, default=0, help="headless: sample N seconds, print metrics, exit")
+ap.add_argument("--lang", default="en", choices=["en", "zh"], help="narration language (default: English only)")
 ap.add_argument("--no-cloud", action="store_true")
 ap.add_argument("--no-audio", action="store_true")
 ap.add_argument("--pose-every", type=int, default=3)
@@ -264,7 +265,7 @@ def cloud_worker(sess):
                     mn.pop(k, None)
                 mn["note"] = "camera pulse signal was too noisy this session"
             if narrate is not None and hasattr(narrate, "summarize"):
-                txt = narrate.summarize(mn, lang="en")
+                txt = narrate.summarize(mn, lang=args.lang)
         except Exception as e:
             log("narrate.summarize failed:", repr(e)[:120])
         if not txt:
@@ -279,7 +280,7 @@ def cloud_worker(sess):
     if narrate is not None and hasattr(narrate, "speak") and not args.no_cloud:
         sess.status = "speaking..."
         try:
-            narrate.speak(txt)
+            narrate.speak(txt, args.lang)
         except Exception as e:
             log("narrate.speak failed:", repr(e)[:120])
         sess.status = ""

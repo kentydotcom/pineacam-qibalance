@@ -5,7 +5,7 @@ import sys, json, time
 sys.path.insert(0, "/root/qibalance/board")
 import audio_qi, narrate
 
-lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "zh"
+lang = sys.argv[sys.argv.index("--lang") + 1] if "--lang" in sys.argv else "en"
 prompts = "--no-prompt" not in sys.argv
 def say(t):
     if prompts:

@@ -244,9 +244,9 @@ def _chat(model, system, user, timeout):
     return d["choices"][0]["message"]["content"]
 
 
-def summarize(metrics, lang="zh"):
+def summarize(metrics, lang="en"):
     """3-4 sentence TCM-flavoured narration + one-line disclaimer. Never raises."""
-    lang = "en" if str(lang).lower().startswith("en") else "zh"
+    lang = "zh" if str(lang or "en").lower().startswith("zh") else "en"   # English-only by default; --lang zh opts in
     t0 = time.time()
     try:
         n = normalize(metrics)
