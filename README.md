@@ -91,3 +91,66 @@ temporarily stops the launcher (which owns the display), restarting it on exit. 
   MiniCPM5 narration, mic metrics, VoxCPM2 speech). The venue test frames had the face partly out of frame and
   dim light (ROI green ~24/255), so the pulse quality flag stayed POOR/FAIR and heart rate was correctly
   excluded from the score. Film with the face centred, 50-80 cm away and front-lit.
+
+## Architecture
+
+```text
+ camera ─► yolov8n_face (NPU) ─► forehead + cheek ROIs ─► POS rPPG ─► heart rate, RMSSD proxy, signal quality
+        └► yolo11n_pose (NPU) ─► shoulder motion ─► breathing rate      face-centre motion ─► stillness
+ mic ─► audio_proc.py (separate process) ─► audio_qi.py ─► breath sounds (breathing rhythm) + 5 s "ahhh" (pitch CV → voice steadiness)
+                                   │
+                                   ▼
+                    qi_score() ─► Qi Balance 0–100 + components ─► touchscreen results
+                                   │
+ face crop ─► MiniCPM-V-4.7-1B (MAP) ─► complexion observation (望诊-style, wellness only)
+ metrics ───► MiniCPM5-15B-A2.5B (MAP; fallback MiniCPM5-2B, then a fixed template) ─► TCM-language narration
+ narration ─► VoxCPM2 /v1/audio/speech (fallback on-chip MeloTTS, then a chime) ─► speaker
+```
+
+Qi Balance is a standalone MaixPy app: it does **not** use CPM Harness or MiniCPM-o, so it does not depend on
+MiniCPM-o 5 access. The camera, microphone and speaker are each exclusive to one process; `run.sh` refuses to start
+while Harness runs and holds `/tmp/pineacam-camera.lock`.
+
+## MAP API key (env file on the board only)
+
+The key is read from `$MAP_API_KEY` or `/root/qibalance/qibalance.env` (mode 600). Create it once, on the board:
+```bash
+ssh root@<board-ip> 'umask 077; printf "MAP_API_KEY=<YOUR_MAP_API_KEY>\n" > /root/qibalance/qibalance.env'
+```
+Replace `<YOUR_MAP_API_KEY>` with your own key. **Never commit the real env file or key**; `.gitignore` excludes `*.env`.
+Without a key (or with `--no-cloud`) the app still measures and scores, and shows a template narration.
+
+## 中文说明
+
+**气平衡（Qi Balance）——松果CAM 上受中医启发的养生生物反馈。**
+
+> **免责声明：** 气平衡仅用于养生生物反馈。它测量的是普通生理信号（摄像头脉搏、呼吸动作、声音/呼吸声），并用中医语言作为比喻来描述这些信号。它**不**测量“气”，**不是**诊断，**不是**医疗器械。请勿据此做出健康决定。
+
+**功能：** 独立的 MaixPy 触摸屏应用（不依赖 Harness / MiniCPM-o）。点击开始后，先进行 20 秒基线测量（“坐稳，正常呼吸”），再跟随屏幕上的呼吸圆进行 40 秒引导式慢呼吸（每分钟 6 次：吸气 4 秒、呼气 6 秒），最后 5 秒发“啊——”的长音。屏幕实时显示人脸框、心率、呼吸频率和信号质量（GOOD / FAIR / POOR）。结果页显示基线与引导阶段的心率和呼吸频率、心率变异性参考值（RMSSD）、麦克风测得的声音指标、透明的 **气平衡分数（0–100）**、由 MiniCPM-V 对脸部截图做的温和望诊式观察，以及用中医语言写成并由扬声器朗读的总结。
+
+**使用的模型：**
+- 板上（AX630C NPU）：`yolov8n_face` 人脸检测（用于 rPPG 区域和头部动作）；`yolo11n_pose` 姿态（肩部动作 → 呼吸频率）；MeloTTS 作为离线备用语音合成。
+- 云端（面壁 MAP API）：`MiniCPM-V-4.7-1B` 面色观察；`MiniCPM5-15B-A2.5B` 生成总结（备用 `MiniCPM5-2B`，再不行用固定模板）；`VoxCPM2` 朗读总结。
+- 信号处理（numpy + scipy）：POS 远程光电容积脉搏波（rPPG）、带通滤波和 FFT 求心率；肩部或人脸框的纵向运动求呼吸频率；麦克风信号求音量、音高变化系数、气息声和呼吸节奏。
+
+**硬件：** 松果CAM = 矽速科技 Sipeed MaixCAM2（AX630C NPU，Ubuntu 22.04，MaixPy 4.12.6），使用内置摄像头、麦克风、扬声器和 2.4 寸触摸屏，无需额外传感器。
+
+**评分公式：** 各项取值 0..1，缺失项不计，其余权重重新归一化。
+- 放松（35）：`clip((基线心率 − 引导后心率) / 8 bpm, 0, 1)`，脉搏信号质量为 POOR 时不计。
+- 呼吸（35）：`clip(1 − |引导后呼吸频率 − 6| / 10, 0, 1)`。
+- 声音（15）：“啊——”长音的音高稳定度 `clip(1 − pitch_CV / 0.25, 0, 1)`；5 秒采样中没有可用声音时不计。
+- 稳定（15）：`clip(1 − motion / 1.0, 0, 1)`。
+- `气平衡分数 = round(100 × Σ w·c / Σ w)`。
+
+**如何运行：** 在电脑上执行 `scripts/deploy.sh`（复制到 `/root/qibalance`，并安装菜单入口）。按上文在板上创建 `/root/qibalance/qibalance.env`（只写占位说明，真实 Key 不入库）。然后在板子菜单点 **Qi Balance**，或通过 SSH 运行 `/root/qibalance/run.sh`（`--auto` 立即开始，`--selftest 20` 无界面自检，`--no-cloud`、`--no-audio` 关闭云端或麦克风）。结果保存在板上 `/root/qibalance/sessions/`。
+
+**局限：** 摄像头测脉搏在良好条件下误差约 ±5–10 bpm，动作、光线暗或闪烁、逆光时更差；RMSSD 只是粗略参考；呼吸检测最好让肩膀入镜；养生用途，不作诊断。
+
+## Team / author
+
+Kent Lau (solo) - OpenBMB / ModelBest PineaCam (松果CAM) hackathon, 13 Dec 2026.
+
+## Submission
+
+Submission = real-device demo video (see [DEMO_SCRIPT.md](DEMO_SCRIPT.md), fallback in [VIDEO_FALLBACK.md](VIDEO_FALLBACK.md)) +
+this repository. The README states the models, hardware and how to run, and contains no keys.

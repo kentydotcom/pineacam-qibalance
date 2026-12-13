@@ -1,15 +1,31 @@
-# Qi Balance — ~90 s demo video shot list
+# Qi Balance (气平衡) - demo video shot list (60-90 s, filmed on the real PineaCam)
 
-Film the PineaCam screen and the person side by side. Even, front-facing light; no bright window behind.
+The hackathon docs do not set a video length; aim for about 90 s. Qi Balance is a standalone touchscreen app and does not
+need MiniCPM-o 5, so every shot can be filmed today.
 
-| # | Time | Shot | What to say / show |
-|---|---|---|---|
-| 1 | 0–8 s | Board in hand, app menu → tap **Qi Balance** | "Qi Balance: TCM-inspired biofeedback, all on a PineaCam." |
-| 2 | 8–15 s | Start screen with disclaimer line visible | "It measures real signals and describes them in TCM language. It is not measuring qi and not a diagnosis." |
-| 3 | 15–35 s | Tap START. Baseline: face box + cyan cheek/forehead ROIs, live bpm, breathing, signal flag | "On-chip face detection, camera pulse from tiny skin-colour changes, breathing from shoulder motion." |
-| 4 | 35–65 s | Guided phase: circle expanding/contracting, person breathing with it; cut-in close-up of falling bpm | "Six breaths a minute. Watch the heart rate settle." |
-| 5 | 65–80 s | Results screen: baseline→guided HR and breathing, HRV proxy, voice metrics, score and parts | "Transparent score: heart-rate drop, slower breathing, steadier voice, stillness." |
-| 6 | 80–88 s | Narration text appearing + spoken by VoxCPM2 | "MiniCPM-V does a gentle complexion observation; MiniCPM5 writes the TCM-style narration." |
-| 7 | 88–92 s | README on laptop: models, hardware, formula | "Models, hardware and how to run are in the README." |
+**A full session is about 20 s baseline + 40 s guided breathing + 5 s "ahhh" + analysis + narration.** That is longer than
+90 s, so either speed up / cut the middle of the baseline and guided phases in editing, or record a shorter session with
+`/root/qibalance/run.sh --auto --baseline 10 --guided 20` (say so in a caption).
 
-Tips: sit 50–80 cm away, keep head still, shoulders in frame. If the flag shows POOR, fix light first.
+## Setup
+- **Light:** even, soft light on the face from the front. No bright window or lamp behind the person (backlight makes the
+  face dark), no flickering lights. Earlier venue sessions had the face partly out of frame and dim light, and the pulse
+  quality stayed POOR/FAIR.
+- **Framing:** sit 50-80 cm from the camera, face centred, shoulders in frame (breathing uses shoulder motion). Keep the head still.
+- **Camera:** a phone on a tripod that sees both the person's face and the board's touchscreen.
+- **Sound:** put the phone mic near the board. The guided phase should pick up **audible breathing**, and the "ahhh" must be
+  clearly audible. Keep the room quiet.
+- Close other apps on the board; make sure Harness is not running. If the camera says `vi init failed`, reboot the board.
+
+| # | Time | Shot | Say / do | On screen |
+|---|---|---|---|---|
+| 1 | 0-6 s | Board on the desk, app menu | "Qi Balance: TCM-inspired wellness biofeedback on a PineaCam." | Tap **Qi Balance** |
+| 2 | 6-12 s | Start screen | "It measures real signals - pulse, breathing, voice - and describes them in TCM language. It does not measure qi and is not a diagnosis." | Disclaimer line readable |
+| 3 | 12-25 s | Tap START; baseline | "Twenty seconds of normal breathing for a baseline." (speed up in editing) | Face box, skin ROIs, live bpm, breathing rate, GOOD/FAIR/POOR flag |
+| 4 | 25-50 s | Guided slow breathing | Breathe audibly with the circle: "Six breaths a minute." | Expanding/contracting circle, bpm settling |
+| 5 | 50-58 s | Voice step | Hold one steady **"ahhh"** for 5 s, close to the mic | "say a long 'ahhh'" prompt |
+| 6 | 58-68 s | Results | "A transparent score: heart-rate change, breathing close to six a minute, voice steadiness, stillness." | Baseline → guided HR and breathing, HRV proxy, voice metrics, **Qi Balance score** and its parts, MiniCPM-V complexion observation |
+| 7 | 68-88 s | Narration | Let the board speak; don't talk over it | Narration text on screen, spoken by **VoxCPM2** (about 25 s; trim if needed) |
+| 8 | 88-90 s | End card | "On-chip face detection + MiniCPM-V-4.7-1B + MiniCPM5-15B-A2.5B + VoxCPM2 on a MaixCAM2." | Repo URL; "Wellness biofeedback, not a medical diagnosis" |
+
+Tips: if the flag shows POOR, fix the light and framing before recording. Keep the disclaimer visible at least once.
