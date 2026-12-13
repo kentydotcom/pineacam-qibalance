@@ -19,7 +19,7 @@
 > measure qi, is **not** a diagnosis, and is **not** a medical device. Do not use it to make health decisions.
 
 Built at the **OpenBMB / ModelBest PineaCam (松果CAM) hackathon**, Shenzhen (muShenzhen), **13 Dec 2026**, by **Kent G Lau**.
-Landing page: [`site/`](site/) (Fly.io app `pineacam-qibalance-kl`) · Demo shot list: [DEMO_SCRIPT.md](DEMO_SCRIPT.md) · If the camera is unavailable: [VIDEO_FALLBACK.md](VIDEO_FALLBACK.md)
+Landing page: <https://pineacam-qibalance-kl.fly.dev> (Fly.io app `pineacam-qibalance-kl`, source in [`site/`](site/)) · Demo shot list: [DEMO_SCRIPT.md](DEMO_SCRIPT.md) · If the camera is unavailable: [VIDEO_FALLBACK.md](VIDEO_FALLBACK.md)
 
 ## 📑 Contents
 [At a glance](#-at-a-glance) · [Screens](#-screens) · [Architecture](#-system-architecture) · [Session flow](#-session-state-machine) · [Signal processing](#-signal-processing-pipeline) · [Cloud fallbacks](#-cloud-calls-and-fallbacks) · [Deployment](#-deployment-topology) · [Models](#models-used) · [Scoring](#scoring-formula-transparent) · [Run](#how-to-run) · [Demo tips](#-demo-tips) · [Limitations](#limitations) · [Credits](#-credits) · [中文说明](#中文说明)
@@ -333,7 +333,9 @@ Without a key (or with `--no-cloud`) the app still measures and scores, and show
 
 ## 🌐 Landing page (Fly.io)
 
-`site/` is a static one-page showcase (nginx, scale-to-zero). Deploy from this folder:
+`site/` is a static one-page showcase (nginx, scale-to-zero). **Live:** <https://pineacam-qibalance-kl.fly.dev>
+
+Deploy from this folder:
 ```bash
 cd site && fly deploy        # app name and region live in site/fly.toml (shared-cpu-1x, 256 MB, auto-stop)
 ```

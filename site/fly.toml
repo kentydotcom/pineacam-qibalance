@@ -1,5 +1,5 @@
 app = "pineacam-qibalance-kl"
-primary_region = "hkg"
+primary_region = "sin"
 
 [build]
   dockerfile = "Dockerfile"
