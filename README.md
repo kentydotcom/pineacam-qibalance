@@ -44,7 +44,7 @@ Each component is 0..1; missing components are dropped and the remaining weights
 |---|---|---|
 | relax | 35 | `clip((HR_baseline − HR_guided) / 8 bpm, 0, 1)` — only used when pulse signal quality is not POOR |
 | breath | 35 | `clip(1 − |BR_guided − 6| / 10, 0, 1)` |
-| voice | 15 | held-"ahhh" pitch steadiness: `clip(1 - pitch_CV / 0.10, 0, 1)`; dropped if the 5 s sample has no usable voice |
+| voice | 15 | held-"ahhh" pitch steadiness: `clip(1 - pitch_CV / 0.25, 0, 1)`; dropped if the 5 s sample has no usable voice |
 | still | 15 | `clip(1 - motion / 1.0, 0, 1)`, motion = robust (MAD) spread of the face centre over the session, in face-widths. A normally seated person is well under 0.2 (at least 0.8 of the points). The on-screen 'moving' signal flag uses a stricter 0.15. |
 
 `Qi Balance = round(100 × Σ w·c / Σ w)`. Code: `board/rppg.py: qi_score()`.

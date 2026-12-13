@@ -190,14 +190,14 @@ def audio_result(h, out=AUDIO_OUT, wait=25):
 
 
 def voice_steadiness(a):
-    """0..1 from pitch coefficient of variation of the held 'ahhh' (audio_qi): cv 0 -> 1.0, cv >= 0.10 -> 0.
+    """0..1 from pitch coefficient of variation of the held 'ahhh' (audio_qi): cv 0 -> 1.0, cv >= 0.25 -> 0.
     None if no usable voice (then the voice term is dropped from the score)."""
     if not a or a.get("quality") not in ("ok",):
         return None
     cv = a.get("pitch_cv")
     if not isinstance(cv, (int, float)):
         return None
-    return round(max(0.0, 1.0 - float(cv) / 0.10), 2)
+    return round(min(1.0, max(0.0, 1.0 - float(cv) / 0.25)), 2)
 
 
 def analyze(sess, sampler, t_base0, t_base1, t_g1):
