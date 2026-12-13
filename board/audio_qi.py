@@ -34,7 +34,7 @@ except Exception:         # not on the board (unit tests / laptop)
 
 SR = 16000
 LOCK_PATH = "/tmp/pineacam-audio.lock"
-LOCK_WAIT_S = 15.0
+LOCK_WAIT_S = 20.0
 
 # ---------------------------------------------------------------- analysis (pure numpy)
 

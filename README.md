@@ -43,7 +43,7 @@ Each component is 0..1; missing components are dropped and the remaining weights
 |---|---|---|
 | relax | 35 | `clip((HR_baseline − HR_guided) / 8 bpm, 0, 1)` — only used when pulse signal quality is not POOR |
 | breath | 35 | `clip(1 − |BR_guided − 6| / 10, 0, 1)` |
-| voice | 15 | `clip(1 − pitch_CV / 0.10, 0, 1)` (needs voiced sound; otherwise dropped) |
+| voice | 15 | `clip(1 − pitch_CV / 0.25, 0, 1)` (needs voiced sound; otherwise dropped) |
 | still | 15 | `clip(1 − motion / 0.06, 0, 1)`, motion = std of face centre / face width |
 
 `Qi Balance = round(100 × Σ w·c / Σ w)`. Code: `board/rppg.py: qi_score()`.
@@ -82,3 +82,11 @@ temporarily stops the launcher (which owns the display), restarting it on exit. 
   `board/qi_map.py` — MAP client (vision observation, fallback narration); `board/audio_qi.py` — mic metrics;
   `board/narrate.py` — TCM narration + VoxCPM2/MeloTTS speech; `board/run.sh`; `app/` — launcher entry;
   `scripts/deploy.sh`. No keys are stored in this repository.
+
+## Test log (13 Dec 2026, on the real board)
+- Synthetic check on the board: 72 bpm pulse + noise -> 72.2 bpm; 6 /min breathing -> 5.9 /min; score maths verified.
+- Live app: 35-40 fps camera loop with face detection + rPPG sampling (audio capture runs in its own process).
+- 4 full sessions ran end to end on the device (display, guided circle, results, MiniCPM-V observation,
+  MiniCPM5 narration, mic metrics, VoxCPM2 speech). The venue test frames had the face partly out of frame and
+  dim light (ROI green ~24/255), so the pulse quality flag stayed POOR/FAIR and heart rate was correctly
+  excluded from the score. Film with the face centred, 50-80 cm away and front-lit.

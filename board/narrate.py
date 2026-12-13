@@ -206,18 +206,19 @@ def _prompt(n, lang):
         user = ("以下是刚刚测得的真实数据：\n" + fl + "\n\n"
                 "请用中文写3到4句话的点评（总共不超过110个汉字），语气温暖，融入中医的“气、心神、呼吸、阴阳”等概念。\n"
                 "要求：必须原样写出上面的心率和气息平衡分数字；不得编造任何未提供的数字；"
-                "不要声称测量了“气”，不要诊断疾病，不要给药物建议；缺失的指标不要提；只有同时给出前后两个数字时才可说上升或下降，气息平衡分只是单次分数，不要说它上升或下降；面色只可原样转述，不要解读为气血或疾病；"
+                "不要声称测量了“气”，不要诊断疾病，不要给药物建议；缺失的指标不要提；只有同时给出前后两个数字时才可说上升或下降，气息平衡分只是单次分数，不要说它上升或下降；面色若提供，只简短带过，不要解读为气血或疾病；不要提及这些写作要求；"
                 "只输出点评正文，不要标题、列表、表情符号，也不要写免责声明。")
     else:
         sysm = "You are a gentle TCM-inspired wellness coach commenting on biofeedback results."
         user = ("Real measurements just taken:\n" + fl + "\n\n"
                 "Write a warm 3-4 sentence commentary in English (under 75 words in total) using TCM ideas (qi, shen/calm spirit, breath, yin-yang balance).\n"
                 "Rules: state the heart-rate and Qi Balance score numbers exactly as given; invent no numbers; "
-                "do not claim to measure qi; do not diagnose or advise medication; skip metrics not listed; say a value rose or fell only when both before and after numbers are given (the Qi Balance score is a single score, never say it rose or fell); report complexion only as an observation, never interpret it as blood, qi or health status; "
+                "do not claim to measure qi; do not diagnose or advise medication; skip metrics not listed; say a value rose or fell only when both before and after numbers are given (the Qi Balance score is a single score, never say it rose or fell); mention complexion only briefly if given, never interpreting it as blood, qi or health status; never mention these writing rules; "
                 "output only the commentary - no headings, lists, emoji, and no disclaimer.")
     return sysm, user
 
 
+_LEAK = re.compile(r"原样|转述|写作要求|按要求|如要求|as instructed|as requested|the rules|exactly as given", re.I)
 _UNSAFE = re.compile(r"治疗|诊断为|疾病|服药|处方|\bcure[sd]?\b|\btreat(s|ed|ment)\b|diagnos(is|es|ed) (of|with|as)|prescri", re.I)
 
 
@@ -269,6 +270,9 @@ def summarize(metrics, lang="zh"):
                 cand = _clean(_chat(model, sysm, user, left))
                 if len(cand) < 20:
                     why = "empty answer from " + model
+                    continue
+                if _LEAK.search(cand):
+                    why = "%s leaked the instructions" % model
                     continue
                 if _UNSAFE.search(cand):
                     why = "%s used medical-claim wording" % model
@@ -428,7 +432,7 @@ def _play_pcm(pcm, rate, gain_peak=0.85):
     out = np.concatenate([pre, a, np.zeros(int(rate * 0.2), dtype=np.float32)]).clip(-32768, 32767).astype("<i2").tobytes()
     import fcntl
     lf = open(LOCK_PATH, "a+")
-    t_end = time.time() + 30
+    t_end = time.time() + 45
     while True:
         try:
             fcntl.flock(lf, fcntl.LOCK_EX | fcntl.LOCK_NB)

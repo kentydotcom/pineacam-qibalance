@@ -183,13 +183,13 @@ def audio_result(h):
 
 
 def voice_steadiness(a):
-    """0..1 from pitch coefficient of variation (audio_qi): cv 0 -> 1.0, cv >= 0.10 -> 0. None if no voice."""
+    """0..1 from pitch coefficient of variation (audio_qi): cv 0 -> 1.0, cv >= 0.25 -> 0. None if no voice."""
     if not a or a.get("quality") not in ("ok", "weak_breath"):
         return None
     cv = a.get("pitch_cv")
     if not isinstance(cv, (int, float)):
         return None
-    return round(max(0.0, 1.0 - float(cv) / 0.10), 2)
+    return round(max(0.0, 1.0 - float(cv) / 0.25), 2)
 
 
 def analyze(sess, sampler, t_base0, t_base1, t_g1):
